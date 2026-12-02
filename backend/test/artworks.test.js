@@ -14,6 +14,17 @@ test('validateArtworkCreate limpia y aplica borrador por defecto', () => {
   const r = validateArtworkCreate(base);
   assert.equal(r.title, 'Obra');
   assert.equal(r.publication_status, 'draft');
+  assert.equal(r.award_won, false);
+  assert.equal(r.award_details, null);
+});
+
+test('validateArtworkCreate valida el premio y sus detalles internos', () => {
+  const r = validateArtworkCreate({ ...base, award_won: true, award_details: ' Premio regional ' });
+  assert.equal(r.award_won, true);
+  assert.equal(r.award_details, 'Premio regional');
+  assert.throws(() => validateArtworkCreate({ ...base, award_won: 'true' }), { status: 400 });
+  assert.throws(() => validateArtworkCreate({ ...base, award_details: 'Premio regional' }), { status: 400 });
+  assert.throws(() => validateArtworkCreate({ ...base, award_won: true, award_details: 'x'.repeat(2001) }), { status: 400 });
 });
 
 test('validateArtworkCreate rechaza datos inválidos', () => {
@@ -26,6 +37,12 @@ test('validateArtworkCreate rechaza datos inválidos', () => {
 test('validateArtworkUpdate exige al menos un campo', () => {
   assert.throws(() => validateArtworkUpdate({}), { status: 400 });
   assert.deepEqual(validateArtworkUpdate({ title: 'Nuevo' }), { title: 'Nuevo' });
+});
+
+test('validateArtworkUpdate permite marcar o quitar el premio', () => {
+  assert.deepEqual(validateArtworkUpdate({ award_won: true }), { award_won: true });
+  assert.deepEqual(validateArtworkUpdate({ award_won: false }), { award_won: false, award_details: null });
+  assert.throws(() => validateArtworkUpdate({ award_won: false, award_details: 'Premio regional' }), { status: 400 });
 });
 
 test('validatePublicationStatus acepta solo los 3 estados', () => {

@@ -79,6 +79,9 @@ Todos los mensajes enviados por **Contacto** se guardan en el buzón del adminis
 
 ## Consejos para reemplazar un proyecto anterior
 
+Las obras incluyen `award_won` (booleano, falso por defecto) y `award_details` (texto interno opcional). Para registrar detalles, `award_won` debe ser `true`; al quitar la marca, los detalles se borran.
+
+## Integración
 Esta entrega es **una implementación completa e independiente**, no una modificación línea por línea del repositorio original de GitHub, ya que no se pudo descargar su contenido desde este entorno. Respeta la separación en `frontend` y `backend`, pero usa Node.js sin PostgreSQL para facilitar la ejecución local.
 
 1. **Haz una copia de seguridad** del proyecto anterior y de cualquier base de datos.
