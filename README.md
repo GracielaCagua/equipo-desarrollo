@@ -24,7 +24,7 @@ frontend/
 Requisitos: Node.js 18+, npm y PostgreSQL 14+.
 
 1. Cree una base de datos, por ejemplo `repositorio_obras`.
-2. Ejecute `backend/sql/001_init.sql` sobre esa base.
+2. Ejecute `backend/sql/001_init.sql`, `backend/sql/003_artworks_files.sql` y `backend/sql/004_work_awards.sql`, en ese orden, sobre esa base.
 3. Copie `backend/.env.example` a `backend/.env` y ajuste `DATABASE_URL`. No versionar `.env`.
 4. Instale dependencias: `npm run install:all`.
 5. Inicie la API: `npm run dev:backend`.
@@ -49,6 +49,8 @@ También puede definir `frontend/.env` con `VITE_API_URL` si la API no está en 
 | GET | `/api/artists/:id/works` | Obras asociadas |
 
 Filtros de artistas: `academic_status`, `search`, `category_id` y `subcategory_id`.
+
+Las obras incluyen `award_won` (booleano, falso por defecto) y `award_details` (texto interno opcional). Para registrar detalles, `award_won` debe ser `true`; al quitar la marca, los detalles se borran.
 
 ## Integración
 
