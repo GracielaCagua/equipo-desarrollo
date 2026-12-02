@@ -148,12 +148,19 @@ function disposeImage(url) {
     try { fs.unlinkSync(path.join(UPLOADS_DIR, path.basename(url))); } catch {}
   }
 }
-function checkWorkRelations(b) {
+function checkWorkRelations(b, user) {
+  if (!safe(b.category_id)) throw err(400, 'Selecciona la categoría en la que se publicará la obra.');
+  if (!safe(b.subcategory_id)) throw err(400, 'Selecciona una subcategoría para la obra.');
   const artist = findById('artists', safe(b.artist_id));
   const category = findById('categories', safe(b.category_id));
   const sub = findById('subcategories', safe(b.subcategory_id));
   if (sub.category_id !== category.id) throw err(400, 'La subcategoría no corresponde a la categoría seleccionada.');
+  // Solo el administrador puede clasificar obras en categorías o subcategorías desactivadas.
+  if (user?.role !== 'admin' && (!category.is_active || !sub.is_active)) throw err(400, 'La categoría o subcategoría seleccionada no está disponible.');
   return { artist, category, sub };
+}
+function isPublicWork(w) {
+  return w.status === 'published' && db.categories.some(c => c.id === w.category_id && c.is_active) && db.subcategories.some(s => s.id === w.subcategory_id && s.is_active);
 }
 function workView(w) {
   const artist = db.artists.find(a => a.id === w.artist_id);
@@ -162,15 +169,16 @@ function workView(w) {
   return { ...w, artist_name: artist?.name || 'Artista sin registro', academic_status: artist?.academic_status || 'student', category_name: cat?.name || '', subcategory_name: sub?.name || '' };
 }
 function catalogWorks(user, query) {
-  let works = db.works.filter(w => (user?.role === 'admin' && query.get('all') === '1') || (w.status === 'published' && db.categories.some(c => c.id === w.category_id && c.is_active) && db.subcategories.some(s => s.id === w.subcategory_id && s.is_active)));
+  let works = db.works.filter(w => (user?.role === 'admin' && query.get('all') === '1') || isPublicWork(w));
   for (const key of ['category_id','subcategory_id','artist_id','sale_status']) {
     if (query.get(key)) works = works.filter(w => String(w[key]) === query.get(key));
   }
   if (query.get('award') === '1') works = works.filter(w => w.has_award);
   if (query.get('exhibited') === '1') works = works.filter(w => w.is_exhibited);
   const search = safe(query.get('search')).toLowerCase();
-  if (search) works = works.filter(w => [w.title, w.description, w.award_name, w.exhibition_name, workView(w).artist_name].some(s => String(s || '').toLowerCase().includes(search)));
-  return works.map(workView).sort((a,b) => b.created_at.localeCompare(a.created_at));
+  let views = works.map(workView);
+  if (search) views = views.filter(w => [w.title, w.description, w.award_name, w.exhibition_name, w.artist_name, w.category_name, w.subcategory_name].some(s => String(s || '').toLowerCase().includes(search)));
+  return views.sort((a,b) => b.created_at.localeCompare(a.created_at));
 }
 async function notification(message) {
   const recipient = safe(db.settings.contact_email);
@@ -263,7 +271,11 @@ async function api(req, res, url, user) {
   if (m && method === 'PATCH') { adminOnly(user); const msg = findById('messages',m[1]); msg.is_read = bool((await bodyOf(req)).is_read); save(); return json(res,msg); }
   if (m && method === 'DELETE') { adminOnly(user); findById('messages',m[1]); db.messages = db.messages.filter(x => x.id !== m[1]); save(); return json(res,{message:'Mensaje eliminado.'}); }
 
-  if (p === '/api/categories' && method === 'GET') return json(res, db.categories.filter(x => user?.role === 'admin' && url.searchParams.get('all') === '1' || x.is_active));
+  if (p === '/api/categories' && method === 'GET') {
+    const publicCounts = {};
+    for (const w of db.works) if (isPublicWork(w)) publicCounts[w.category_id] = (publicCounts[w.category_id] || 0) + 1;
+    return json(res, db.categories.filter(x => user?.role === 'admin' && url.searchParams.get('all') === '1' || x.is_active).map(c => ({ ...c, published_works: publicCounts[c.id] || 0 })));
+  }
   if (p === '/api/categories' && method === 'POST') {
     adminOnly(user); const b=await bodyOf(req), name=stringField(b,'name',2,80);
     if(db.categories.some(c=>c.name.toLowerCase()===name.toLowerCase())) throw err(409,'Ya existe esa categoría.');
@@ -328,7 +340,7 @@ async function api(req, res, url, user) {
       }
       b.artist_id=ownArtist.id;
     }
-    checkWorkRelations(b);
+    checkWorkRelations(b, user);
     if(user.role==='user' && b.status && b.status!=='draft')throw err(403,'Las obras nuevas de usuarios quedan en borrador hasta que las revise un administrador.');
     if(!['published','draft'].includes(b.status || 'draft'))throw err(400,'Estado de publicación no válido.');
     if(!['available','sold'].includes(b.sale_status||'available'))throw err(400,'Estado de venta no válido.');
@@ -346,7 +358,7 @@ async function api(req, res, url, user) {
     db.works.push(w);save();return json(res,workView(w),201);
   }
   m=/^\/api\/works\/([^/]+)$/.exec(p);
-  if(m && method==='GET'){const w=findById('works',m[1]);if(user?.role!=='admin' && (w.status!=='published' || !db.categories.some(c=>c.id===w.category_id&&c.is_active) || !db.subcategories.some(s=>s.id===w.subcategory_id&&s.is_active)))throw err(404,'Obra no disponible.');return json(res,workView(w));}
+  if(m && method==='GET'){const w=findById('works',m[1]);if(user?.role!=='admin' && !isPublicWork(w))throw err(404,'Obra no disponible.');return json(res,workView(w));}
   if(m && (method==='PUT'||method==='PATCH')){
     loginOnly(user);const w=findById('works',m[1]),b=await bodyOf(req);
     if(user.role==='user'&&w.owner_user_id!==user.id)throw err(403,'Solo puedes editar tus propias obras.');
@@ -356,7 +368,7 @@ async function api(req, res, url, user) {
         const ownArtist=db.artists.find(a=>a.owner_user_id===user.id);
         if(ownArtist) b.artist_id=ownArtist.id;
       }
-      checkWorkRelations(b);w.title=stringField(b,'title',2,180);w.description=safe(b.description).slice(0,4000);w.artist_id=safe(b.artist_id);w.category_id=safe(b.category_id);w.subcategory_id=safe(b.subcategory_id);w.year=safe(b.year).slice(0,4);w.award_name=safe(b.award_name).slice(0,180);w.exhibition_name=safe(b.exhibition_name).slice(0,180);
+      checkWorkRelations(b, user);w.title=stringField(b,'title',2,180);w.description=safe(b.description).slice(0,4000);w.artist_id=safe(b.artist_id);w.category_id=safe(b.category_id);w.subcategory_id=safe(b.subcategory_id);w.year=safe(b.year).slice(0,4);w.award_name=safe(b.award_name).slice(0,180);w.exhibition_name=safe(b.exhibition_name).slice(0,180);
     }
     if(user.role==='admin') {
       if(b.status!==undefined){if(!['published','draft'].includes(b.status))throw err(400,'Estado de publicación no válido.');w.status=b.status;}

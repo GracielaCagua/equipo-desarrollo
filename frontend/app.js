@@ -6,6 +6,25 @@ const S = {
   filters: { search: '', category_id: '', subcategory_id: '', academic_status: '', sale_status: '' }
 };
 const root = document.querySelector('#app');
+/* Filtros del catálogo: se reflejan en la URL (#/explorar?categoria=...) para poder recargar o compartir la búsqueda. */
+const FILTER_PARAMS = { search:'q', category_id:'categoria', subcategory_id:'subcategoria', academic_status:'estado', sale_status:'venta' };
+const CATALOG_ROUTES = { explorar:'explore', premios:'awards', exposiciones:'exhibitions', expuestas:'exhibited' };
+const emptyFilters = () => ({ search:'', category_id:'', subcategory_id:'', academic_status:'', sale_status:'' });
+function filtersFromHash() {
+  const q = new URLSearchParams(location.hash.split('?')[1] || '');
+  const f = emptyFilters();
+  for (const [key, param] of Object.entries(FILTER_PARAMS)) f[key] = (q.get(param) || '').slice(0, 120);
+  return f;
+}
+function syncFiltersToHash() {
+  const r = route();
+  if (!CATALOG_ROUTES[r]) return;
+  const q = new URLSearchParams();
+  for (const [key, param] of Object.entries(FILTER_PARAMS)) if (S.filters[key]) q.set(param, S.filters[key]);
+  const qs = q.toString();
+  history.replaceState(null, '', `#/${r}${qs ? '?' + qs : ''}`);
+}
+function catalogHref(categoryId) { return `#/explorar?${new URLSearchParams({ categoria: categoryId })}`; }
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attr = esc;
 const shorten = (v, n=110) => String(v || '').length > n ? String(v).slice(0, n).trim() + '…' : (v || '');
@@ -65,13 +84,14 @@ async function loadData() {
 async function init(){
   if(S.token){try{S.user=(await get('/api/auth/me')).user;}catch{S.token='';localStorage.removeItem('ra_token');}}
   try{await loadData();}catch(e){toast(e.message,true);}
+  if(CATALOG_ROUTES[route()])S.filters=filtersFromHash();
   render();
 }
 function brand(light=false){return `<a class="brand" href="#/inicio"><div class="brand-symbol">RA</div><div><div class="brand-name">Repositorio De Arte</div><div class="brand-tag">Archivo creativo</div></div></a>`;}
 function siteHeader(){const page=route();return `<header class="site-header"><div class="container header-inner">${brand()}<nav class="top-links" aria-label="Principal">
 <a href="#/explorar" class="${page==='explorar'?'active':''}">Explorar obras</a><a href="#/premios" class="${page==='premios'?'active':''}">Premios</a><a href="#/exposiciones" class="${page==='exposiciones'?'active':''}">Exposiciones</a><a href="#/expuestas" class="${page==='expuestas'?'active':''}">Obras expuestas</a><a href="#/contacto" class="${page==='contacto'?'active':''}">Contacto</a></nav><div class="top-actions">${S.user?`<a href="#/${S.user.role==='admin'?'admin':'usuario'}" class="btn btn-outline btn-small">Mi panel</a><button type="button" class="btn btn-ghost btn-small" data-action="logout">Cerrar sesión</button>`:`<a href="#/login" class="btn btn-ghost btn-small">Ingresar</a><a href="#/registro" class="btn btn-small">Crear cuenta</a>`}</div></div><nav class="container mobile-nav" aria-label="Secciones"><a href="#/explorar">Explorar</a><a href="#/premios">Premios</a><a href="#/exposiciones">Exposiciones</a><a href="#/expuestas">Obras expuestas</a><a href="#/artistas">Artistas</a><a href="#/contacto">Contacto</a></nav></header>`;}
 function footer(){return `<footer class="site-footer"><div class="container footer-inner"><div>${brand()}<small>Una plataforma para conservar, descubrir y celebrar el arte.</small></div><div><a href="#/explorar">Explorar archivo</a> · <a href="#/contacto">Contacto</a><small>© ${new Date().getFullYear()} Repositorio De Arte</small></div></div></footer>`;}
-function categoryTiles(){return S.categories.filter(c=>c.is_active).slice(0,4).map((c,i)=>`<a class="category-tile" href="#/explorar" data-action="category" data-id="${attr(c.id)}"><div class="category-shape"></div><span class="category-num">COLECCIÓN 0${i+1}</span><div><h3>${esc(c.name)}</h3><p>${esc(c.description || 'Explora nuevas expresiones artísticas.')}</p><span class="tile-arrow">↗</span></div></a>`).join('');}
+function categoryTiles(){return S.categories.filter(c=>c.is_active).slice(0,4).map((c,i)=>`<a class="category-tile" href="${attr(catalogHref(c.id))}" data-action="category" data-id="${attr(c.id)}"><div class="category-shape"></div><span class="category-num">COLECCIÓN 0${i+1}</span><div><h3>${esc(c.name)}</h3><p>${esc(c.description || 'Explora nuevas expresiones artísticas.')}</p><span class="tile-arrow">↗</span></div></a>`).join('');}
 function home(){
   const total=S.works.filter(w=>w.status==='published').length;
   return `${siteHeader()}<main><section class="container hero"><div><div class="eyebrow">Arte · Memoria · Comunidad</div><h1>Repositorio <span class="serif">De Arte.</span></h1><p class="hero-copy">Un espacio digital para descubrir las obras, ideas y miradas de estudiantes y graduados. Explora colecciones, exposiciones y talento creativo.</p><div class="hero-cta"><a href="#/explorar" class="btn">Explorar el repositorio <span>↗</span></a>${!S.user?`<a href="#/registro" class="btn btn-outline">Crear una cuenta</a>`:`<a href="#/${S.user.role==='admin'?'admin':'usuario'}" class="btn btn-outline">Ir a mi panel</a>`}</div><div class="hero-note">Un archivo que crece con cada creación</div></div><div class="hero-art" aria-label="Composición abstracta artística"><div class="art-back"></div><div class="art-main"><div class="art-orbit"></div><div class="art-square"></div><div class="art-circle"></div></div><div class="art-stamp"><strong>EXPRESIÓN SIN LÍMITES</strong><span>Archivo digital de arte</span></div></div></section><section class="section section-light"><div class="container"><div class="section-header"><div><span class="eyebrow">Nuestras disciplinas</span><h2>Explora por categoría</h2></div><p class="section-intro">De la pintura al videoarte. Encuentra obras clasificadas por técnica, estilo y autor.</p></div><div class="category-grid">${categoryTiles() || empty('Aún no hay categorías','El administrador podrá crearlas desde su panel.')}</div></div></section><section class="section"><div class="container"><div class="section-header"><div><span class="eyebrow">Colección digital</span><h2>Obras del repositorio</h2></div><a href="#/explorar" class="btn btn-outline">Ver todas las obras ↗</a></div><div class="works-grid">${S.works.filter(w=>w.status==='published').slice(0,3).map(workCard).join('')||empty('El archivo está por comenzar','Las primeras obras aparecerán aquí en cuanto un administrador las publique.')}</div><div class="stats-strip" style="margin-top:45px"><div class="stat-item"><strong>${total}</strong><span>Obras publicadas</span></div><div class="stat-item"><strong>${S.categories.filter(x=>x.is_active).length}</strong><span>Categorías activas</span></div><div class="stat-item"><strong>${S.artists.filter(x=>x.academic_status==='student').length}</strong><span>Estudiantes artistas</span></div><div class="stat-item"><strong>${S.works.filter(w=>w.status==='published'&&w.is_exhibited).length}</strong><span>Obras expuestas</span></div></div></div></section><section class="section" style="padding-top:0"><div class="container"><div class="feature-banner"><div><span class="eyebrow" style="color:#dcc7a8">Un lugar para la creación</span><h2>Más que obras.<br><span class="serif">Historias que permanecen.</span></h2><p>El talento artístico merece un lugar donde perdurar, conectar e inspirar.</p><a class="btn btn-light" href="#/exposiciones">Ver exposiciones ↗</a></div><div class="feature-art" aria-hidden="true"></div></div></div></section></main>${footer()}`;
@@ -83,7 +103,7 @@ function filteredWorks(kind='explore'){
   let items=S.works.filter(w=>w.status==='published');
   if(kind==='awards')items=items.filter(w=>w.has_award);
   if(kind==='exhibitions'||kind==='exhibited')items=items.filter(w=>w.is_exhibited);
-  if(S.filters.search){const q=S.filters.search.toLowerCase();items=items.filter(w=>[w.title,w.artist_name,w.description,w.category_name].some(x=>String(x).toLowerCase().includes(q)));}
+  if(S.filters.search){const q=S.filters.search.toLowerCase();items=items.filter(w=>[w.title,w.artist_name,w.description,w.category_name,w.subcategory_name].some(x=>String(x).toLowerCase().includes(q)));}
   if(S.filters.category_id)items=items.filter(w=>w.category_id===S.filters.category_id);
   if(S.filters.subcategory_id)items=items.filter(w=>w.subcategory_id===S.filters.subcategory_id);
   if(S.filters.academic_status)items=items.filter(w=>w.academic_status===S.filters.academic_status);
@@ -91,13 +111,21 @@ function filteredWorks(kind='explore'){
   return items;
 }
 function selectOptions(items, value='',emptyLabel='Todas',fields=['id','name']){return `<option value="">${esc(emptyLabel)}</option>${items.map(item=>`<option value="${attr(item[fields[0]])}" ${String(item[fields[0]])===String(value)?'selected':''}>${esc(item[fields[1]])}</option>`).join('')}`;}
+function categoryChips(kind='explore'){
+  const saved=S.filters;S.filters={...emptyFilters(),academic_status:saved.academic_status,sale_status:saved.sale_status};
+  const base=filteredWorks(kind);S.filters=saved;
+  const cats=S.categories.filter(c=>c.is_active);
+  if(!cats.length)return '';
+  const chip=(id,name,count)=>`<button type="button" class="category-chip ${S.filters.category_id===id?'active':''}" data-action="filter-category" data-id="${attr(id)}" aria-pressed="${S.filters.category_id===id}">${esc(name)} <span class="chip-count">${count}</span></button>`;
+  return `<div class="category-chips" role="group" aria-label="Filtrar por categoría">${chip('','Todas',base.length)}${cats.map(c=>chip(c.id,c.name,base.filter(w=>w.category_id===c.id).length)).join('')}</div>`;
+}
 function catalogFilters(kind='explore'){
   const sub=S.subcategories.filter(s=>s.is_active&&(!S.filters.category_id||s.category_id===S.filters.category_id));
-  return `<div class="filters"><input class="input" id="catalog-search" aria-label="Buscar obras" placeholder="⌕  Buscar obra o artista..." value="${attr(S.filters.search)}"><select class="select" data-filter="category_id" aria-label="Categoría">${selectOptions(S.categories.filter(c=>c.is_active),S.filters.category_id,'Todas las categorías')}</select><select class="select" data-filter="subcategory_id" aria-label="Subcategoría">${selectOptions(sub,S.filters.subcategory_id,'Todas las subcategorías')}</select><select class="select" data-filter="academic_status" aria-label="Estado académico"><option value="">Estudiantes y graduados</option><option value="student" ${S.filters.academic_status==='student'?'selected':''}>Estudiantes</option><option value="graduate" ${S.filters.academic_status==='graduate'?'selected':''}>Graduados</option></select>${kind==='exhibited'?`<select class="select" data-filter="sale_status" aria-label="Estado de venta"><option value="">Vendidas y no vendidas</option><option value="available" ${S.filters.sale_status==='available'?'selected':''}>No vendidas</option><option value="sold" ${S.filters.sale_status==='sold'?'selected':''}>Vendidas</option></select>`:''}</div>`;
+  return `<div class="filters"><input class="input" id="catalog-search" aria-label="Buscar obras" placeholder="⌕  Buscar obra, artista o categoría..." value="${attr(S.filters.search)}"><select class="select" data-filter="category_id" aria-label="Categoría">${selectOptions(S.categories.filter(c=>c.is_active),S.filters.category_id,'Todas las categorías')}</select><select class="select" data-filter="subcategory_id" aria-label="Subcategoría">${selectOptions(sub,S.filters.subcategory_id,'Todas las subcategorías')}</select><select class="select" data-filter="academic_status" aria-label="Estado académico"><option value="">Estudiantes y graduados</option><option value="student" ${S.filters.academic_status==='student'?'selected':''}>Estudiantes</option><option value="graduate" ${S.filters.academic_status==='graduate'?'selected':''}>Graduados</option></select>${kind==='exhibited'?`<select class="select" data-filter="sale_status" aria-label="Estado de venta"><option value="">Vendidas y no vendidas</option><option value="available" ${S.filters.sale_status==='available'?'selected':''}>No vendidas</option><option value="sold" ${S.filters.sale_status==='sold'?'selected':''}>Vendidas</option></select>`:''}</div>`;
 }
 function catalogContent(kind='explore'){
   const works=filteredWorks(kind);
-  return `${catalogFilters(kind)}<div class="filterbar"><span class="small" id="results-count">${works.length} resultado(s)</span><button class="btn btn-ghost btn-small" data-action="clear-filters">Limpiar filtros ×</button></div><div class="works-grid" id="catalog-list">${works.map(workCard).join('')||empty('No se encontraron obras','Prueba con otra categoría o consulta más adelante.')}</div>`;
+  return `${categoryChips(kind)}${catalogFilters(kind)}<div class="filterbar"><span class="small" id="results-count">${works.length} resultado(s)</span><button class="btn btn-ghost btn-small" data-action="clear-filters">Limpiar filtros ×</button></div><div class="works-grid" id="catalog-list">${works.map(workCard).join('')||empty('No se encontraron obras','Prueba con otra categoría o consulta más adelante.')}</div>`;
 }
 const descriptions={explore:['Explorar obras','Descubre el talento detrás de cada creación. Filtra por disciplina, subcategoría o trayectoria del artista.'],awards:['Premios y reconocimientos','Obras reconocidas por su creatividad, investigación y excelencia artística.'],exhibitions:['Exposiciones','Una selección de obras presentadas en exposiciones y muestras.'],exhibited:['Obras expuestas','Consulta obras expuestas y descubre cuáles están vendidas o no vendidas.']};
 function publicCatalog(kind){const [title,description]=descriptions[kind];return `${siteHeader()}<main class="container"><div class="page-hero"><div class="eyebrow">Galería digital / Colecciones</div><h1>${title}</h1><p>${description}</p></div><div class="user-content" style="padding-top:8px">${catalogContent(kind)}</div></main>${footer()}`;}
@@ -156,10 +184,11 @@ function entityModal(){
   if(type==='artist'){title=editing?'Editar artista':'Añadir estudiante o graduado';content=`${field('Nombre completo','name',item?.name||'',{required:true,max:120})}${choiceField('Situación académica','academic_status',[['student','Estudiante'],['graduate','Graduado']],item?.academic_status||'student')}${field('Carrera o programa','program',item?.program||'',{max:140})}${field('Biografía','biography',item?.biography||'',{textarea:true,span:true,max:2000})}`;}
   if(type==='work'){
     title=editing?'Editar obra':'Nueva obra';
-    const categoryId=item?.category_id||S.categories[0]?.id||'';
-    const sub=S.subcategories.filter(x=>x.category_id===categoryId);
+    const categoryId=item?.category_id||'';
     const isUser=S.user?.role==='user';
-    content=`${field('Título de la obra','title',item?.title||'',{required:true,max:180})}${field('Año de creación','year',item?.year||'',{max:4})}${isUser?'':selectField('Artista','artist_id',S.artists,item?.artist_id,'Selecciona un artista',{required:true})}${selectField('Categoría','category_id',S.categories,categoryId,'Selecciona una categoría',{required:true})}${selectField('Subcategoría','subcategory_id',sub,item?.subcategory_id||sub[0]?.id,'Selecciona una subcategoría',{required:true})}${isUser?'':choiceField('Estado de publicación','status',[['published','Publicada'],['draft','Borrador']],item?.status||'published')}${isUser?'':choiceField('Estado de venta','sale_status',[['available','No vendida'],['sold','Vendida']],item?.sale_status||'available')}${field('Descripción','description',item?.description||'',{textarea:true,span:true,max:4000})}<div class="field field-span"><label>Imagen de la obra (PNG, JPG, JPEG, WEBP, GIF o BMP; máximo 5 MB)</label><input class="input" type="file" name="image_file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" style="padding:9px">${item?.image_url?`<span class="field-help">Ya hay una imagen subida; selecciona otra para reemplazarla.</span>${checkField('remove_image','Eliminar imagen actual',false)}`:''}</div><div class="field field-span"><label>Obra 3D (GLB o glTF; máximo 30 MB)</label><input class="input" type="file" name="model_file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" style="padding:9px">${item?.model_url?`<span class="field-help">Modelo actual: ${esc(item.model_format?.toUpperCase())}</span>${checkField('remove_model','Eliminar modelo 3D actual',false)}`:''}</div>${isUser?'':`<div class="field field-span">${checkField('has_award','Esta obra recibió un premio',item?.has_award||defaults.has_award||false)}</div>${field('Nombre del premio (opcional)','award_name',item?.award_name||'',{max:180})}<div class="field field-span">${checkField('is_exhibited','Esta obra fue expuesta',item?.is_exhibited||defaults.is_exhibited||false)}</div>${field('Nombre de la exposición (opcional)','exhibition_name',item?.exhibition_name||'',{max:180})}`}`;
+    const formCategories=S.categories.filter(c=>c.is_active||c.id===categoryId).map(c=>({...c,name:c.is_active?c.name:`${c.name} (inactiva)`}));
+    const sub=S.subcategories.filter(x=>x.category_id===categoryId&&(x.is_active||x.id===item?.subcategory_id));
+    content=`${field('Título de la obra','title',item?.title||'',{required:true,max:180})}${field('Año de creación','year',item?.year||'',{max:4})}${isUser?'':selectField('Artista','artist_id',S.artists,item?.artist_id,'Selecciona un artista',{required:true})}${selectField('Categoría de publicación','category_id',formCategories,categoryId,'Selecciona una categoría',{required:true})}${selectField('Subcategoría','subcategory_id',sub,item?.subcategory_id||'',categoryId?'Selecciona una subcategoría':'Primero elige una categoría',{required:true})}${isUser?'':choiceField('Estado de publicación','status',[['published','Publicada'],['draft','Borrador']],item?.status||'published')}${isUser?'':choiceField('Estado de venta','sale_status',[['available','No vendida'],['sold','Vendida']],item?.sale_status||'available')}${field('Descripción','description',item?.description||'',{textarea:true,span:true,max:4000})}<div class="field field-span"><label>Imagen de la obra (PNG, JPG, JPEG, WEBP, GIF o BMP; máximo 5 MB)</label><input class="input" type="file" name="image_file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" style="padding:9px">${item?.image_url?`<span class="field-help">Ya hay una imagen subida; selecciona otra para reemplazarla.</span>${checkField('remove_image','Eliminar imagen actual',false)}`:''}</div><div class="field field-span"><label>Obra 3D (GLB o glTF; máximo 30 MB)</label><input class="input" type="file" name="model_file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" style="padding:9px">${item?.model_url?`<span class="field-help">Modelo actual: ${esc(item.model_format?.toUpperCase())}</span>${checkField('remove_model','Eliminar modelo 3D actual',false)}`:''}</div>${isUser?'':`<div class="field field-span">${checkField('has_award','Esta obra recibió un premio',item?.has_award||defaults.has_award||false)}</div>${field('Nombre del premio (opcional)','award_name',item?.award_name||'',{max:180})}<div class="field field-span">${checkField('is_exhibited','Esta obra fue expuesta',item?.is_exhibited||defaults.is_exhibited||false)}</div>${field('Nombre de la exposición (opcional)','exhibition_name',item?.exhibition_name||'',{max:180})}`}`;
   }
   return `<div class="modal-backdrop" id="modal-backdrop" role="presentation"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><div><span class="eyebrow">Gestión de contenido</span><h2 id="modal-title">${title}</h2></div><button class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><div class="modal-body">${type==='work'&&!S.artists.length?`<div class="hint-block">Primero debes crear al menos un artista desde la sección Artistas.</div>`:''}<form data-form="entity" data-entity="${type}" data-id="${attr(item?.id||'')}"><div class="form-grid">${content}</div><div class="form-actions"><button class="btn btn-outline" type="button" data-action="close-modal">Cancelar</button><button class="btn" type="submit">${editing?'Guardar cambios':'Crear registro'}</button></div></form></div></div></div>`;
 }
@@ -170,7 +199,7 @@ function render(){
   if(r==='admin'){ if(!S.user){go('login');return;} if(S.user.role!=='admin'){go('usuario');return;} history.replaceState(null,'','/admin'); root.innerHTML=dashboard();return; }
   if(r==='usuario'){if(!S.user){go('login');return;} if(S.user.role==='admin'){go('admin');return;} history.replaceState(null,'','/usuario'); root.innerHTML=userPanel(); if(S.modal)root.insertAdjacentHTML('beforeend',renderModal()); return;}
   if(r==='login' || r==='registro'){ if(S.user){go(S.user.role==='admin'?'admin':'usuario');return;} history.replaceState(null,'','/login'); root.innerHTML=authView(r==='registro');return; }
-  if(r==='explorar'||r==='premios'||r==='exposiciones'||r==='expuestas')root.innerHTML=publicCatalog({explorar:'explore',premios:'awards',exposiciones:'exhibitions',expuestas:'exhibited'}[r]);
+  if(r==='explorar'||r==='premios'||r==='exposiciones'||r==='expuestas')root.innerHTML=publicCatalog(CATALOG_ROUTES[r]);
   else if(r==='artistas')root.innerHTML=publicArtists();
   else if(r==='contacto')root.innerHTML=publicContact();
   else root.innerHTML=home();
@@ -222,10 +251,11 @@ async function handleSubmit(form){
 async function handleClick(el,event){
   const action=el.dataset.action,id=el.dataset.id,entity=el.dataset.entity;
   if(action==='close-modal'){S.modal=null;render();return;}
-  if(action==='category'){event.preventDefault();S.filters={search:'',category_id:id,subcategory_id:'',academic_status:'',sale_status:''};go('explorar');return;}
+  if(action==='category'){event.preventDefault();S.filters={...emptyFilters(),category_id:id};go(catalogHref(id).slice(2));return;}
+  if(action==='filter-category'){S.filters.category_id=id||'';S.filters.subcategory_id='';syncFiltersToHash();render();return;}
   if(action==='admin-section'){event.preventDefault();S.section=el.dataset.section;S.modal=null;go('admin');return;}
-  if(action==='user-section'){event.preventDefault();S.userSection=el.dataset.section;S.filters={search:'',category_id:'',subcategory_id:'',academic_status:'',sale_status:''};S.modal=null;go('usuario');return;}
-  if(action==='clear-filters'){S.filters={search:'',category_id:'',subcategory_id:'',academic_status:'',sale_status:''};render();return;}
+  if(action==='user-section'){event.preventDefault();S.userSection=el.dataset.section;S.filters=emptyFilters();S.modal=null;go('usuario');return;}
+  if(action==='clear-filters'){S.filters=emptyFilters();syncFiltersToHash();render();return;}
   if(action==='open-work'){const w=S.works.find(w=>w.id===id);if(w){S.modal={type:'detail',work:w};render();}return;}
   if(action==='create'){
     const defaults=el.dataset.default==='awards'?{has_award:true}:el.dataset.default==='exhibitions'?{is_exhibited:true}:{};
@@ -278,14 +308,14 @@ root.addEventListener('click',e=>{
 });
 root.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ') && e.target.matches('[data-action="open-work"]')){e.preventDefault();handleClick(e.target,e);}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.modal){S.modal=null;render();}});
-root.addEventListener('input',e=>{if(e.target.id==='catalog-search'){S.filters.search=e.target.value;updateCatalogList();}});
+root.addEventListener('input',e=>{if(e.target.id==='catalog-search'){S.filters.search=e.target.value;syncFiltersToHash();updateCatalogList();}});
 root.addEventListener('change',e=>{
-  if(e.target.dataset.filter){S.filters[e.target.dataset.filter]=e.target.value;if(e.target.dataset.filter==='category_id')S.filters.subcategory_id='';render();return;}
+  if(e.target.dataset.filter){S.filters[e.target.dataset.filter]=e.target.value;if(e.target.dataset.filter==='category_id')S.filters.subcategory_id='';syncFiltersToHash();render();return;}
   if(e.target.name==='category_id'&&e.target.closest('form[data-entity="work"]')){
     const select=e.target.closest('form').querySelector('select[name="subcategory_id"]');
-    const sub=S.subcategories.filter(x=>x.category_id===e.target.value);
-    select.innerHTML=selectOptions(sub,sub[0]?.id,'Selecciona una subcategoría');
+    const sub=S.subcategories.filter(x=>x.category_id===e.target.value&&x.is_active);
+    select.innerHTML=selectOptions(sub,sub.length===1?sub[0].id:'',e.target.value?'Selecciona una subcategoría':'Primero elige una categoría');
   }
 });
-window.addEventListener('hashchange',()=>{S.modal=null;render();window.scrollTo(0,0);});
+window.addEventListener('hashchange',()=>{S.modal=null;if(CATALOG_ROUTES[route()])S.filters=filtersFromHash();render();window.scrollTo(0,0);});
 init();
