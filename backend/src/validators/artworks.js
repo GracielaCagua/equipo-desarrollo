@@ -25,6 +25,12 @@ function text(value, field, { required = false, max }) {
   return clean;
 }
 
+function boolean(value, field) {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') throw fail(400, `${field} debe ser booleano`);
+  return value;
+}
+
 export const idParam = (value, field = 'id') => positiveInt(value, field, { required: true });
 
 export function validatePublicationStatus(value) {
@@ -35,6 +41,11 @@ export function validatePublicationStatus(value) {
 }
 
 export function validateArtworkCreate(body = {}) {
+  const awardWon = boolean(body.award_won, 'award_won') ?? false;
+  const awardDetails = text(body.award_details, 'award_details', { max: 2000 }) || null;
+  if (!awardWon && awardDetails !== null) {
+    throw fail(400, 'award_details requiere que award_won sea true');
+  }
   return {
     title: text(body.title, 'title', { required: true, max: 200 }),
     description: text(body.description, 'description', { max: 5000 }) ?? null,
@@ -42,18 +53,29 @@ export function validateArtworkCreate(body = {}) {
     category_id: positiveInt(body.category_id, 'category_id', { required: true }),
     subcategory_id: positiveInt(body.subcategory_id, 'subcategory_id', { required: true }),
     publication_status: validatePublicationStatus(body.publication_status ?? 'draft'),
+    award_won: awardWon,
+    award_details: awardDetails,
   };
 }
 
 export function validateArtworkUpdate(body = {}) {
+  const awardWon = boolean(body.award_won, 'award_won');
+  const rawAwardDetails = text(body.award_details, 'award_details', { max: 2000 });
+  const awardDetails = rawAwardDetails === undefined ? undefined : rawAwardDetails || null;
   const data = {
     title: text(body.title, 'title', { max: 200 }),
     description: text(body.description, 'description', { max: 5000 }),
     artist_id: positiveInt(body.artist_id, 'artist_id'),
     category_id: positiveInt(body.category_id, 'category_id'),
     subcategory_id: positiveInt(body.subcategory_id, 'subcategory_id'),
+    award_won: awardWon,
+    award_details: awardDetails,
   };
   if (data.title === '') throw fail(400, 'title no puede estar vacío');
+  if (awardWon === false) {
+    if (awardDetails) throw fail(400, 'award_details requiere que award_won sea true');
+    data.award_details = null;
+  }
   const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
   if (Object.keys(clean).length === 0) throw fail(400, 'No hay campos para actualizar');
   return clean;
