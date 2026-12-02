@@ -61,9 +61,15 @@ export async function listArtworks(f) {
 export async function createArtwork(d) {
   try {
     const { rows } = await query(
-      `INSERT INTO works (title, description, artist_id, category_id, subcategory_id, publication_status)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [d.title, d.description, d.artist_id, d.category_id, d.subcategory_id, d.publication_status],
+      `INSERT INTO works (
+         title, description, artist_id, category_id, subcategory_id, publication_status,
+         award_won, award_details
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+      [
+        d.title, d.description, d.artist_id, d.category_id, d.subcategory_id,
+        d.publication_status, d.award_won, d.award_details,
+      ],
     );
     return await getArtwork(rows[0].id);
   } catch (err) {
