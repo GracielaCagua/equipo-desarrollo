@@ -194,11 +194,32 @@ function entityModal(){
 }
 function detailModal(){const w=S.modal.work;return `<div class="modal-backdrop" id="modal-backdrop"><div class="modal work-modal" role="dialog" aria-modal="true" aria-label="Detalle de obra"><div class="work-modal-media">${media(w)}${w.model_url?`<a class="model-download" href="${attr(w.model_url)}" target="_blank" rel="noopener">Abrir modelo ${esc(w.model_format?.toUpperCase())} ↗</a>`:''}</div><div class="work-modal-info"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span class="eyebrow">${esc(w.category_name)} / ${esc(w.subcategory_name)}</span><button class="close-btn" data-action="close-modal" aria-label="Cerrar">×</button></div><h2>${esc(w.title)}</h2><p>${esc(w.description||'Obra del repositorio de arte.')}</p><div class="tags">${w.has_award?tag('Premiada','tag-accent'):''}${w.is_exhibited?tag('Expuesta'):''}${w.is_exhibited?tag(label(w.sale_status,statuses),w.sale_status==='sold'?'tag-accent':'tag-success'):''}</div><div class="detail-line"><span>Artista</span><b>${esc(w.artist_name)}</b></div><div class="detail-line"><span>Situación académica</span><b>${esc(label(w.academic_status,statuses))}</b></div><div class="detail-line"><span>Año</span><b>${esc(w.year||'Sin especificar')}</b></div>${w.has_award&&w.award_name?`<div class="detail-line"><span>Premio</span><b>${esc(w.award_name)}</b></div>`:''}${w.is_exhibited&&w.exhibition_name?`<div class="detail-line"><span>Exposición</span><b>${esc(w.exhibition_name)}</b></div>`:''}</div></div></div>`;}
 function renderModal(){if(!S.modal)return '';return S.modal.type==='detail'?detailModal():entityModal();}
+function addPasswordToggles(){
+  for(const input of root.querySelectorAll('input[type="password"]')){
+    const field=input.closest('.field');
+    const wrapper=document.createElement('div');
+    wrapper.className='password-field';
+    input.parentNode.insertBefore(wrapper,input);
+    wrapper.appendChild(input);
+    if(!input.id)input.id=input.name;
+    const label=field?.querySelector('label');
+    if(label&&!label.htmlFor)label.htmlFor=input.id;
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='password-toggle';
+    button.dataset.action='toggle-password';
+    button.setAttribute('aria-label','Mostrar contraseña');
+    button.setAttribute('aria-pressed','false');
+    button.setAttribute('aria-controls',input.id);
+    button.innerHTML='<svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg><svg class="eye-slash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 18 18"></path><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"></path><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a15.7 15.7 0 0 1-3.2 4.1"></path><path d="M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7c1.1 0 2.1-.2 3-.5"></path></svg>';
+    wrapper.appendChild(button);
+  }
+}
 function render(){
   const r=route();
-  if(r==='admin'){ if(!S.user){go('login');return;} if(S.user.role!=='admin'){go('usuario');return;} history.replaceState(null,'','/admin'); root.innerHTML=dashboard();return; }
+  if(r==='admin'){ if(!S.user){go('login');return;} if(S.user.role!=='admin'){go('usuario');return;} history.replaceState(null,'','/admin'); root.innerHTML=dashboard();addPasswordToggles();return; }
   if(r==='usuario'){if(!S.user){go('login');return;} if(S.user.role==='admin'){go('admin');return;} history.replaceState(null,'','/usuario'); root.innerHTML=userPanel(); if(S.modal)root.insertAdjacentHTML('beforeend',renderModal()); return;}
-  if(r==='login' || r==='registro'){ if(S.user){go(S.user.role==='admin'?'admin':'usuario');return;} history.replaceState(null,'','/login'); root.innerHTML=authView(r==='registro');return; }
+  if(r==='login' || r==='registro'){ if(S.user){go(S.user.role==='admin'?'admin':'usuario');return;} history.replaceState(null,'','/login'); root.innerHTML=authView(r==='registro');addPasswordToggles();return; }
   if(r==='explorar'||r==='premios'||r==='exposiciones'||r==='expuestas')root.innerHTML=publicCatalog(CATALOG_ROUTES[r]);
   else if(r==='artistas')root.innerHTML=publicArtists();
   else if(r==='contacto')root.innerHTML=publicContact();
@@ -250,6 +271,15 @@ async function handleSubmit(form){
 }
 async function handleClick(el,event){
   const action=el.dataset.action,id=el.dataset.id,entity=el.dataset.entity;
+  if(action==='toggle-password'){
+    const input=el.closest('.password-field')?.querySelector('input');
+    if(!input)return;
+    const visible=input.type==='password';
+    input.type=visible?'text':'password';
+    el.setAttribute('aria-pressed',String(visible));
+    el.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');
+    return;
+  }
   if(action==='close-modal'){S.modal=null;render();return;}
   if(action==='category'){event.preventDefault();S.filters={...emptyFilters(),category_id:id};go(catalogHref(id).slice(2));return;}
   if(action==='filter-category'){S.filters.category_id=id||'';S.filters.subcategory_id='';syncFiltersToHash();render();return;}

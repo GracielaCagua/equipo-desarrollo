@@ -17,6 +17,8 @@ Aplicación completa para gestionar obras de arte de estudiantes y graduados. Co
 
 > **No necesitas PostgreSQL ni ejecutar `npm install` para comenzar.** La aplicación utiliza funciones incluidas en Node.js y guarda los datos de forma local en `backend/data/repositorio.json` (el archivo se crea automáticamente).
 
+> Si usas la vista previa de Vite en lugar del flujo integrado, la galería se sirve en `http://localhost:4173/` y el panel separado en `http://localhost:4174/admin/`. No abras `/usuario` en el preview del panel. Sin sesión, `/usuario` redirige al inicio de sesión.
+
 ### Datos de acceso iniciales
 
 - **Administrador:** usuario `admin`, contraseña `admin123`.

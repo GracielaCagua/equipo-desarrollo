@@ -8,4 +8,8 @@ export default defineConfig({
     port: 5174,
     open: true,
   },
+  preview: {
+    port: 4174,
+    strictPort: true,
+  },
 })
